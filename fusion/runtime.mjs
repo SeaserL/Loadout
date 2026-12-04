@@ -83,11 +83,7 @@ export function validateConfig(config) {
       !/^[a-f0-9]{64}$/.test(wb.accountHash) ||
       !/^\d+(\.\d+){2,3}$/.test(wb.clientVersion) ||
       !/^\d+(\.\d+){2}(-[\w.]+)?$/.test(wb.cliVersion) ||
-      !Number.isInteger(wb.port) ||
-      wb.port <= 0 ||
-      wb.port > 65535 ||
-      wb.port === 8317 ||
-      wb.port === config.port
+      (wb.port !== undefined && (!Number.isInteger(wb.port) || wb.port < 1 || wb.port > 65535))
     )
       throw Error("INVALID_WORKBUDDY_CONFIG");
     for (const file of [wb.authPath, wb.exe])

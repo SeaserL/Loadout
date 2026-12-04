@@ -123,8 +123,8 @@ try {
     result = await i.admin("/api/loadout/subscription", "POST", stdinJson());
   } else if (command === "add-workbuddy") {
     const i = new Instance(args[0]),
-      wb = i.meta.config.workbuddy;
-    if (!wb) throw Error("WORKBUDDY_CONFIG_REQUIRED");
+      wb = (await i.status()).workbuddy;
+    if (wb?.status !== "ready") throw Error("WORKBUDDY_RELAY_UNAVAILABLE");
     const secrets = await i.secrets();
     result = redact(
       await i.addProvider("workbuddy", `http://127.0.0.1:${wb.port}/v1`, [

@@ -64,6 +64,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fusion-release.ps1 -
 
 - `node scripts/fusion/update-e2e.mjs <全量.zip> <lite.zip> <组件包.zip>`：1.1 自己的检查、下载、安装、回滚和 lite 补装组件包。
 - `node scripts/fusion/update-from-1.0-e2e.mjs <1.0 全量.zip> <全量.zip> <lite.zip>`：1.0 用自己的更新器升到这一版，再按 1.1 的方式升一次。
+- `node scripts/fusion/startup-recovery-e2e.mjs <1.1.0 ZIP> <新版同规格 ZIP>`：验证新包首次启动，以及已有实例在 WorkBuddy 端口冲突时通过 `Update-Loadout.cmd` 保留数据升级。全量版和轻量版分别运行。
 
 更新器只认比当前高的版本号，同一个版本号的新包不算更新。
 

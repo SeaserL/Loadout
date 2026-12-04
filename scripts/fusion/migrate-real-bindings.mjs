@@ -124,7 +124,9 @@ try{
       assert.equal(original.meta.config.network,"loopback-only");assert.equal(original.meta.config.workbuddy.accountHash,wbState.accountHash);
       wbState=original.meta.config.workbuddy;
     }else original=await Instance.create(destination,undefined,{network:"loopback-only",port:0,workbuddy:wbState});
-    report.instance=destination;report.instanceId=original.meta.id;save();await original.start();
+    report.instance=destination;report.instanceId=original.meta.id;save();
+    const running = await original.start();
+    assert.equal(running.workbuddy?.status, "ready");
     assert.equal((await original.admin("/api/providers")).connections.length,0);
     assert.equal((await original.admin("/api/combos")).combos.length,0);
     for(const slug of ["sensenova","commandcode","deepseek","opencode-go"]){
@@ -132,7 +134,7 @@ try{
       await nativeProvider(slug,existingBaseUrl(rows[0]),rows,slug==="opencode-go"?"responses":"chat");
     }
     const secrets=await original.secrets();
-    await nativeProvider("workbuddy","http://127.0.0.1:"+wbState.port+"/v1",[{ref:"workbuddy/account-1",alias:"main",key:secrets.bridge}],"chat");
+    await nativeProvider("workbuddy","http://127.0.0.1:"+running.workbuddy.port+"/v1",[{ref:"workbuddy/account-1",alias:"main",key:secrets.bridge}],"chat");
     await configure(original,privateRows.filter(a=>a.kind==="sensenova").map(a=>bindings[a.ref].connectionId));
     await assertBindings(original);report.boundAccounts=Object.keys(bindings).length;report.copiedApiKeys=privateRows.length;
     writeJson(path.join(evidence,"bindings.json"),bindings);

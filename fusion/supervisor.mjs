@@ -56,22 +56,42 @@ try {
   process.env.FUSION_EGRESS_MODE = instance.meta.config.network === "direct" ? "direct" : "isolated";
   process.env.FUSION_EGRESS_LOG = path.join(instance.dir, "egress.log");
   await import("./isolation-guard.mjs");
-  if (instance.meta.config.workbuddy) {
-    const { desktopReader } = await import("./credential-reader.mjs");
-    const { createRelay } = await import("./workbuddy-relay.mjs");
-    const { installedVersions } = await import("./workbuddy-connect.mjs");
-    const wb = { ...instance.meta.config.workbuddy, ...installedVersions(instance.meta.config.workbuddy.exe) };
-    if (!secrets.bridge) throw Error("BRIDGE_KEY_MISSING");
-    relay = await createRelay({
-      key: secrets.bridge,
-      reader: desktopReader(wb),
-      installed: wb,
-      port: wb.port,
-      live: true,
-      firstLineCompatibility: true,
-    });
-  }
   const port = instance.meta.config.port || (await freePort());
+  let workbuddy;
+  if (instance.meta.config.workbuddy) {
+    try {
+      const { desktopReader } = await import("./credential-reader.mjs");
+      const { createRelay } = await import("./workbuddy-relay.mjs");
+      const { installedVersions } = await import("./workbuddy-connect.mjs");
+      const wb = { ...instance.meta.config.workbuddy, ...installedVersions(instance.meta.config.workbuddy.exe) };
+      if (!secrets.bridge) throw Error("BRIDGE_KEY_MISSING");
+      // Keep the socket assigned by Windows. A previously saved port is only legacy metadata.
+      const options = {
+        key: secrets.bridge,
+        reader: desktopReader(wb),
+        installed: wb,
+        live: true,
+        firstLineCompatibility: true,
+      };
+      relay = await createRelay(options);
+      if (Number(new URL(relay.url).port) === port) {
+        // The configured gateway can also be in the dynamic range. Hold its socket while
+        // Windows assigns a different one to WorkBuddy, then give it back to the gateway.
+        const gatewaySocket = relay;
+        relay = null;
+        try {
+          relay = await createRelay(options);
+        } finally {
+          await gatewaySocket.close();
+        }
+      }
+      workbuddy = { status: "ready", port: Number(new URL(relay.url).port) };
+    } catch {
+      await relay?.close().catch(() => {});
+      relay = null;
+      workbuddy = { status: "unavailable" };
+    }
+  }
   const { productVersion } = JSON.parse(fs.readFileSync(path.join(packageRoot, "fusion-manifest.json"), "utf8"));
   const env = cleanEnv(instance.dir);
   Object.assign(env, {
@@ -94,6 +114,7 @@ try {
     LOADOUT_TEST_SERVICE: instance.meta.service,
     LOADOUT_FUSION_LAUNCHER: "1",
     LOADOUT_VERSION: productVersion ?? "",
+    LOADOUT_WORKBUDDY_RELAY_PORT: String(workbuddy?.port ?? 0),
     API_KEY_SECRET: secrets.api,
     JWT_SECRET: secrets.jwt,
     INITIAL_PASSWORD: secrets.password,
@@ -156,6 +177,7 @@ try {
     port,
     pid: process.pid,
     backendPid: child.pid,
+    ...(workbuddy ? { workbuddy } : {}),
   };
   server = http.createServer((req, res) => {
     const supplied = createHash("sha256")

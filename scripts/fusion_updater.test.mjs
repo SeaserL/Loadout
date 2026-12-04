@@ -135,6 +135,18 @@ function installation(t, version = "1.0.0") {
   return { root, packageRoot, instanceDir };
 }
 const packageVersion = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "fusion-manifest.json"), "utf8")).productVersion;
+test("a modified offline upgrade is refused without replacing the old program or database", async (t) => {
+  const { root, packageRoot, instanceDir } = installation(t, "1.1.0");
+  const source = path.join(root, "separate-download");
+  writePackage(source, packageFiles("1.1.1"));
+  fs.writeFileSync(path.join(source, "server.js"), "not the verified content");
+  const updater = new Updater({ packageRoot, instanceDir, helper: HELPER });
+  await assert.rejects(updater.installLocal(source), /PACKAGE_CONTENT/);
+  assert.equal(packageVersion(packageRoot), "1.1.0");
+  assert.equal(fs.readFileSync(path.join(instanceDir, "data", "storage.sqlite"), "utf8"), "the owner's data");
+  assert(!fs.readdirSync(updater.dir).some((name) => name.startsWith("manual-")));
+  assert(!fs.existsSync(path.join(updater.dir, "apply-update.log")));
+});
 async function until(check, ms = 30000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {

@@ -32,6 +32,8 @@ http://127.0.0.1:8318/v1
 
 8318 被别的程序占用时，新安装会换一个端口并一直用它，总览页显示实际地址。OpenAI SDK 在后面接 `/chat/completions`，Anthropic SDK 接 `/v1/messages`，都能到达同一个网关。不用分两个地址，也不用管软件说的是哪种协议：Chat Completions、Responses、Messages 之间互相转换，流式和工具调用都支持。
 
+如果启动失败导致进不了设置页，可以用新便携包内的 `Update-Loadout.cmd` 升级现有安装并保留数据。见[手动升级说明](fusion/README.md#无法进入设置时手动升级)。
+
 每个软件用自己的客户端密钥，模型名用下面任何一种写法：
 
 | 模型名 | 意思 |
