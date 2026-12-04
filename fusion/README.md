@@ -45,7 +45,23 @@
 
 默认 `network=loopback-only`，只允许本地 mock。此包的集中回归不读取真实账号，不运行真实客户端。未来要做单独授权的真实验证，可在停止实例后用 `configure INSTANCE` 的 stdin 设置 `{network:"allowlist",hosts:["明确主机名"],port:端口}`。不读取系统代理或复用生产配置，不自动放开所有出口。
 
-WorkBuddy 连接器已随包，配置为上述对象中的 `workbuddy:{authPath,exe,accountHash,clientVersion,cliVersion,port}`：路径指向官方桌面加密会话与可执行文件；版本必须对应实际安装；accountHash为 `SHA256("loadout-workbuddy-account\0" + uid)`。只读取已绑定账号的 access token，不复制/刷新官方凭证。启动后 `add-workbuddy INSTANCE` 将该loopback连接器登记到原生Provider，桥接key只进入OS vault；模型固定 `deepseek-v4.1-flash`。真实出口需显式允许 `www.workbuddy.ai`。本轮没有验证新的实机登录或上游状态。
+WorkBuddy 连接器已随包。实例配置保存会话路径、可执行文件路径、账号哈希和版本。每次启动都由 Windows 为连接器分配本机端口，旧配置里的端口号可以保留。网关会在开始接收请求前更新已有的 WorkBuddy 地址。连接器启动失败时，账号页的「扫描本机」会显示状态，网关和其他服务商仍可使用。启动后 `add-workbuddy INSTANCE` 可登记本机连接器，桥接密钥保存在 Windows 凭据管理器。真实出口需显式允许 `www.workbuddy.ai`。
+
+## 无法进入设置时手动升级
+
+下载新版本的 Windows 便携 ZIP 和对应的 `.sha256`。用 `Get-FileHash -Algorithm SHA256 -LiteralPath <ZIP路径>` 检查哈希，然后解压到独立目录。启动前从新目录运行：
+
+```powershell
+.\Update-Loadout.cmd 'D:\原来的 Loadout 程序文件夹'
+```
+
+如果原快捷方式带有 `--instance`，把原数据目录作为第二个参数传入：
+
+```powershell
+.\Update-Loadout.cmd 'D:\原来的 Loadout 程序文件夹' 'D:\数据\loadout-fusion-isolated\main'
+```
+
+升级程序会校验新包、停止原实例并备份数据库，然后在原程序路径换成新版。看到 `installed` 后即可从原快捷方式打开，原数据目录和凭据继续使用。新版未能启动时会尝试恢复旧程序与数据库，结果写在原程序目录旁的 `loadout-update\result.json`。同一版本的 AI 组件可以从旧安装沿用。如果组件版本变了，使用新版本的全量 ZIP。此方式支持同一 OmniRoute 基座的版本升级。
 
 保持已验证的首行精确兼容；未知首行原样通过。连接器单并发、请求256KiB、响应1MiB、65秒超时、输出最多2048token，**完整缓冲SSE后转发**，不是实时流式。错误后30秒冷却再允许尝试，账号/模型不自动改变；没有测试用16次寿命限制。上述边界不是无限长会话或全部工具可用性的保证。
 

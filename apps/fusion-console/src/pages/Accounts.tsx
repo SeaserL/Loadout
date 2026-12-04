@@ -1195,7 +1195,9 @@ function ScanDialog(props: { onClose: () => void; onDone: () => void }) {
               <tr key={tool.kind}>
                 <td>
                   <div className="strong">{tool.display_name}</div>
-                  {tool.detail && <div className="small muted">{tool.detail}</div>}
+                  {tool.relay_unavailable ? (
+                    <div className="small bad-text">{t("acc.relayUnavailable")}</div>
+                  ) : tool.detail && <div className="small muted">{tool.detail}</div>}
                 </td>
                 <td>
                   {tool.installed ? <Badge tone="ok">{t("common.yes")}</Badge> : <Badge>{t("common.no")}</Badge>}
@@ -1213,7 +1215,7 @@ function ScanDialog(props: { onClose: () => void; onDone: () => void }) {
                 </td>
                 <td className="small">{tool.inference ? t("acc.requestsAndUsage") : t("acc.usageOnly")}</td>
                 <td className="actions-cell">
-                  {tool.imported ? (
+                  {tool.imported && !tool.relay_unavailable ? (
                     <Badge tone="info">{t("acc.connected")}</Badge>
                   ) : tool.inference ? (
                     <Button

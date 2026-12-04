@@ -109,11 +109,15 @@ function Save-Database {
     Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
     $null = New-Item -ItemType Directory -Force -Path $backup
     Get-ChildItem -LiteralPath $database -File -Filter 'storage.sqlite*' | Copy-Item -Destination $backup -Force
+    $metadata = Join-Path $Instance 'instance.json'
+    if (Test-Path -LiteralPath $metadata) { Copy-Item -LiteralPath $metadata -Destination $backup }
 }
 function Restore-Database {
     if (-not (Test-Path -LiteralPath $backup)) { return }
     Get-ChildItem -LiteralPath $database -File -Filter 'storage.sqlite*' -ErrorAction SilentlyContinue | Remove-Item -Force
-    Get-ChildItem -LiteralPath $backup -File | Copy-Item -Destination $database -Force
+    Get-ChildItem -LiteralPath $backup -File -Filter 'storage.sqlite*' | Copy-Item -Destination $database -Force
+    $metadata = Join-Path $backup 'instance.json'
+    if (Test-Path -LiteralPath $metadata) { Copy-Item -LiteralPath $metadata -Destination $Instance -Force }
 }
 
 $hadWindow = $false
@@ -137,12 +141,12 @@ try {
     Write-Step 'swapped; starting the new version'
     if (-not (Start-Backend)) { throw 'NEW_VERSION_DID_NOT_START' }
     Write-Step 'running'
-    Write-Result 'installed' ''
     Open-Window
     # The new version runs: nothing below can harm it, so failures here are only leftovers.
     Remove-Item -LiteralPath (Join-Path $UpdateDir 'status.json') -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Result 'installed' ''
 } catch {
     $reason = $_.Exception.Message
     try {

@@ -159,7 +159,7 @@ fs.copyFileSync(
   path.join(repo, "fusion/fusion.cmd"),
   path.join(directory, "fusion.cmd"),
 );
-for (const name of ["Start-Loadout.cmd", "Stop-Backend.cmd"])
+for (const name of ["Start-Loadout.cmd", "Stop-Backend.cmd", "Update-Loadout.cmd"])
   fs.copyFileSync(path.join(repo, "fusion", name), path.join(directory, name));
 fs.copyFileSync(path.join(repo, ".build/fusion-desktop-target/release/Loadout.exe"), path.join(directory, "Loadout.exe"));
 fs.copyFileSync(

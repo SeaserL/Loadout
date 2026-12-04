@@ -484,6 +484,7 @@ export interface DiscoveredTool {
   config_path: string | null;
   imported: boolean;
   inference: boolean;
+  relay_unavailable?: boolean;
 }
 
 export interface Revoked {

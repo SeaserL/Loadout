@@ -3,7 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { createServer } from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import { getDbInstance } from "../../db/core";
 import { resolveCallLogRetentionDays } from "../../usage/callLogRetention";
@@ -213,6 +212,7 @@ export async function scanTools() {
     "workbuddy-desktop-ai.info"
   );
   const wbConfig = instanceConfig().config?.workbuddy;
+  const wbUnavailable = !!wbConfig && process.env.LOADOUT_WORKBUDDY_RELAY_PORT === "0";
   return [
     {
       kind: "workbuddy",
@@ -221,7 +221,8 @@ export async function scanTools() {
       executable: wbConfig?.exe ?? null,
       logged_in: exists(workbuddyAuth),
       auth: exists(workbuddyAuth) ? "桌面端登录" : null,
-      detail: wbConfig ? "连接器已启用" : null,
+      detail: wbConfig && !wbUnavailable ? "连接器已启用" : null,
+      relay_unavailable: wbUnavailable,
       expired: false,
       config_path: null,
       imported: has("workbuddy") && !!wbConfig,
@@ -277,16 +278,6 @@ function workbuddyExe() {
   if (exe && fs.existsSync(exe)) return exe;
   throw invalid("没有找到 WorkBuddy。先打开 WorkBuddy 桌面端再试。");
 }
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
-
 /** Binds the connector to the account signed in on this PC; the supervisor then restarts it. */
 export async function connectTool(kind: string) {
   if (kind !== "workbuddy") throw invalid("这个工具不能用来转发请求");
@@ -307,7 +298,6 @@ export async function connectTool(kind: string) {
       // Replaced at start by what is actually installed.
       clientVersion: current?.clientVersion ?? "5.9.4",
       cliVersion: current?.cliVersion ?? "2.165.0",
-      port: current?.port ?? (await freePort()),
     },
   });
   requestControl("restart", "workbuddy");

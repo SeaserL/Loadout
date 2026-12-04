@@ -1,6 +1,7 @@
 # ADR-019: Product Fusion Boundaries
 
 - **Status**: Accepted (2026-11-03)
+- **WorkBuddy 启动恢复**：WorkBuddy 的实际监听端口只由启动时的 Windows 分配决定。网关对外地址继续采用实例保存的端口。由 Loadout 管理的 WorkBuddy 节点和账号在网关启动时同步到同一地址。连接器不可用时，启动仍可继续，账号页显示故障，旧端口不再被用作转发地址。
 - **1.1 (2026-11-06, ExecPlan 071)**: 用户决定不发 1.0.1，直接发 1.1，分 lite 和全量两个版本（[ADR-020](ADR-020-updater.md) 1.1 修订）。1.0 由 `fusionSafety` 固定的密钥脱敏、缓存亲和、会话粘性、MCP 改为开关，1.0 的取值作为一次性默认值写入；OmniRoute 默认开着的看图桥（会让别的模型回答图片请求）和 API key 账号自动排队（60 rpm、350 ms 间隔）在 1.1 默认关闭。响应缓存、记忆、压缩去重这三个会保存内容的功能按 [ADR-008](ADR-008-request-logging-privacy.md) 1.1 修订处理。上游仍是 v3.8.52。
 - **Acceptance (2026-11-03, 067/068)**: 用户验收 067 的编译版，要求作为大版本 1.0.0 上传到 GitHub。从此产品主线是 OmniRoute 运行时加 Loadout 控制面，下面 067 记录的决定全部生效。接受的是产品方向和这些边界，不包括：替换本机已安装的 0.4（`loadoutd`、8317 不变）、安装器和开机自启、0.4 内置更新器升级到 1.0、上游 OmniRoute 换版本。这些需要另行决定。本节以下的 “Proposed”“未批准切换” 都是当时的记录。`crates/` 和 `apps/desktop` 的 Rust 线继续受原有 ADR 约束；受影响 ADR 对 1.0 主线不再生效的部分，以本 ADR 为准。
 - **0.4 retired, sign-in start (2026-11-03, 070)**: 用户停用了本机的 0.4（程序和数据保留），并要求在软件里加开机自启开关。按 ADR-002 做成可选项：`Loadout.exe --background` 只启动后台、放托盘，开关由控制面写 `HKCU\...\Run` 的 `Loadout` 值。安装器仍不在范围内。见 [ExecPlan 070](../exec-plans/completed/070-first-start-and-autostart.md)。

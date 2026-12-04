@@ -8,6 +8,8 @@ export async function initializeRuntime() {
   await write(async () => {});
   const { applyReleaseDefaults } = await import("./releaseDefaults");
   await applyReleaseDefaults();
+  const { syncWorkBuddyAddress } = await import("./workbuddyAddress");
+  syncWorkBuddyAddress();
   const { kvGet, kvSet } = await import("./control/shared");
   const subpools = kvGet<any>("subpools", null);
   if (subpools?.active && subpools.remember === false) kvSet("subpools", { ...subpools, active: null });

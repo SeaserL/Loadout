@@ -7,15 +7,12 @@ const [dir, connect] = process.argv.slice(2);
 const previous = new Instance(dir);
 for (let n = 0; n < 150 && (await previous.status()).status !== "stopped"; n++) await sleep(200);
 const instance = new Instance(dir);
-await instance.start();
-if (connect === "workbuddy") {
-  const wb = instance.meta.config.workbuddy;
-  const url = `http://127.0.0.1:${wb.port}/v1`;
-  const secrets = await instance.secrets();
+const running = await instance.start();
+if (connect === "workbuddy" && running.workbuddy?.status === "ready") {
+  const url = `http://127.0.0.1:${running.workbuddy.port}/v1`;
   const { nodes } = await instance.admin("/api/provider-nodes");
-  let node = nodes.find((n) => n.name === "workbuddy");
-  if (node) await instance.admin(`/api/provider-nodes/${node.id}`, "PUT", { name: node.name, prefix: node.prefix, apiType: node.apiType, baseUrl: url });
-  else
+  let node = nodes.find((n) => n.name === "workbuddy" && n.prefix === "fusion-workbuddy" && n.type === "openai-compatible");
+  if (!node)
     node = (
       await instance.admin("/api/provider-nodes", "POST", {
         type: "openai-compatible",
@@ -28,6 +25,7 @@ if (connect === "workbuddy") {
   const { connections } = await instance.admin("/api/providers");
   let account = connections.find((c) => c.provider === node.id);
   if (!account) {
+    const secrets = await instance.secrets();
     const created = await instance.admin("/api/providers", "POST", {
       provider: node.id,
       name: "main",

@@ -286,15 +286,18 @@ export async function verifyPackageTree(root, { version, upstreamVersion, onProg
   // An instance only follows a package on the same runtime; another one needs the upgrade command.
   if (upstreamVersion && manifest.upstreamVersion !== upstreamVersion) throw Error("UPSTREAM_CHANGED");
   const expected = new Map(manifest.files.map((f) => [f.path, f.sha256]));
+  if (expected.size !== manifest.files.length) throw Error("MANIFEST_INVALID");
   for (const required of REQUIRED) if (!expected.has(required)) throw Error("PACKAGE_INCOMPLETE");
   // The AI pack's files are checked against its own list (verifyPack).
   const pack = readPack(root);
   const packed = new Set(pack?.files.map((f) => f.path) ?? []);
-  const actual = listFiles(root).filter((f) => f !== "fusion-manifest.json" && f !== PACK_FILE && !packed.has(f));
+  // A full release ZIP lists its AI pack in both manifests for compatibility with 1.0.
+  const actual = listFiles(root).filter((f) => f !== "fusion-manifest.json"
+    && (expected.has(f) || (f !== PACK_FILE && !packed.has(f))));
   if (actual.length !== expected.size || actual.some((f) => !expected.has(f))) throw Error("PACKAGE_FILES");
   let done = 0;
   for (const [file, sha] of expected) {
-    if ((await hashFile(path.join(root, file))) !== sha) throw Error("PACKAGE_CONTENT");
+    if ((await hashFile(safeTarget(root, file))) !== sha) throw Error("PACKAGE_CONTENT");
     onProgress?.(++done, expected.size);
   }
   return manifest;
@@ -522,10 +525,10 @@ export class Updater {
     }
   }
   /** Starts the helper from a copy outside the folder it is about to replace, then gets out of the way. */
-  async install({ testArgs = [] } = {}) {
+  async install({ testArgs = [], localStage } = {}) {
     const status = this.status();
     const version = status.ready_version;
-    const staged = version && this.stagedDir(version);
+    const staged = version && (localStage ?? this.stagedDir(version));
     if (status.phase !== "ready" || !staged || !fs.existsSync(staged)) throw Error("NOTHING_READY");
     if (!isNewer(version, this.current)) throw Error("NOT_NEWER");
     const helper = path.join(this.dir, "apply-update.ps1");
@@ -550,6 +553,61 @@ export class Updater {
       child.once("exit", (code) => (code === 0 ? resolve() : reject(Error("HELPER_FAILED"))));
     });
   }
+  /** Upgrade the specified existing installation from a separate, extracted portable release. */
+  async installLocal(source) {
+    const candidate = JSON.parse(fs.readFileSync(path.join(source, "fusion-manifest.json"), "utf8"));
+    const version = candidate.productVersion;
+    if (!isNewer(version, this.current)) throw Error("NOT_NEWER");
+    if (candidate.upstreamVersion !== this.manifest.upstreamVersion) throw Error("UPSTREAM_CHANGED");
+    if (this.status().phase === "installing") throw Error("UPDATE_IN_PROGRESS");
+    fs.mkdirSync(this.dir, { recursive: true });
+    const staged = fs.mkdtempSync(path.join(this.dir, "manual-"));
+    let waitingForHelper = false;
+    try {
+      this.write({ phase: "verifying", error: null, progress: null });
+      for (const file of listFiles(source)) {
+        const to = safeTarget(staged, file);
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(safeTarget(source, file), to);
+      }
+      const app = await verifyPackageTree(staged, { version, upstreamVersion: this.manifest.upstreamVersion });
+      const bundled = readPack(staged);
+      if (bundled) {
+        await verifyPack(staged, app.aiPack);
+      } else {
+        const installed = readPack(this.packageRoot);
+        if (installed) {
+          if (installed.packVersion !== app.aiPack) throw Error("MANUAL_FULL_PACKAGE_REQUIRED");
+          await copyPack(this.packageRoot, staged, installed, { check: true });
+        }
+      }
+      this.write({ phase: "ready", ready_version: version, latest_version: version, error: null });
+      const started = Date.now();
+      await this.install({ localStage: staged });
+      waitingForHelper = true;
+      for (let remaining = 600; remaining > 0; remaining--) {
+        let result;
+        try {
+          result = JSON.parse(fs.readFileSync(path.join(this.dir, "result.json"), "utf8"));
+        } catch {}
+        if (result?.at_ms >= started && result.from === this.current && result.to === version) {
+          waitingForHelper = false;
+          if (result.status !== "installed") throw Error("MANUAL_UPDATE_FAILED_SEE_LOG");
+          return { status: result.status, from: result.from, to: result.to };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      throw Error("MANUAL_UPDATE_STILL_RUNNING");
+    } finally {
+      if (!waitingForHelper && fs.existsSync(staged)) {
+        // The stage is created under the update directory and may be moved by the helper.
+        const resolved = fs.realpathSync(staged);
+        if (path.dirname(resolved) === fs.realpathSync(this.dir) && path.basename(resolved).startsWith("manual-")) {
+          fs.rmSync(resolved, { recursive: true, force: true });
+        }
+      }
+    }
+  }
   /** What a failure leaves behind. A verified download stays usable: installing needs no network. */
   fail(action, error) {
     const { code, message } = describe(error);
@@ -571,6 +629,8 @@ const MESSAGES = {
   PACK_UNAVAILABLE: "这个版本没有 AI 组件",
   PACK_CONFLICT: "程序文件夹里已有同名文件，没有安装 AI 组件",
   HELPER_FAILED: "没能开始安装，旧版本没有变动，请重试",
+  MANUAL_UPDATE_FAILED_SEE_LOG: "升级未完成，请查看 loadout-update 文件夹里的日志",
+  MANUAL_FULL_PACKAGE_REQUIRED: "请改用新版的全量包，以保留 AI 组件",
 };
 export function describe(error) {
   const code = /^[A-Z][A-Z0-9_]{2,40}$/.test(error?.message ?? "") ? error.message : null;
@@ -581,8 +641,29 @@ export function describe(error) {
 }
 
 async function main() {
-  const [action, packageRoot, instanceDir, feed] = process.argv.slice(2);
-  if (!["check", "download", "install", "pack"].includes(action) || !packageRoot || !instanceDir) throw Error("UPDATER_ARGUMENTS");
+  const [action, targetPackage, suppliedInstance, feed] = process.argv.slice(2);
+  const manual = action === "manual";
+  if (!["check", "download", "install", "pack", "manual"].includes(action)
+    || !targetPackage || (!manual && !suppliedInstance) || (manual && feed)) throw Error("UPDATER_ARGUMENTS");
+  let packageRoot = targetPackage;
+  let instanceDir = suppliedInstance;
+  let source;
+  if (manual) {
+    const { Instance, noLinks, isolatedPath } = await import("./runtime.mjs");
+    noLinks(path.resolve(targetPackage));
+    packageRoot = fs.realpathSync(targetPackage);
+    source = fs.realpathSync(path.dirname(here));
+    const within = (root, target) => {
+      const relative = path.relative(root, target);
+      return relative === "" || (relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative));
+    };
+    if (within(source, packageRoot) || within(packageRoot, source)) throw Error("MANUAL_SEPARATE_FOLDER_REQUIRED");
+    instanceDir = isolatedPath(suppliedInstance || path.join(path.dirname(packageRoot), "loadout-fusion-isolated", "desktop-current"));
+    if (within(source, instanceDir) || within(packageRoot, instanceDir)) throw Error("MANUAL_DATA_OUTSIDE_PACKAGE_REQUIRED");
+    const instance = new Instance(instanceDir);
+    if (!fs.existsSync(path.join(instance.dir, "data", "storage.sqlite"))) throw Error("MANUAL_EXISTING_DATA_REQUIRED");
+    noLinks(path.join(path.dirname(packageRoot), "loadout-update"));
+  }
   const updater = new Updater({ packageRoot, instanceDir, feed: feed || undefined });
   const lock = path.join(updater.dir, "updater.lock");
   fs.mkdirSync(updater.dir, { recursive: true });
@@ -590,6 +671,10 @@ async function main() {
     const held = Number(fs.readFileSync(lock, "utf8"));
     try {
       process.kill(held, 0);
+      if (manual) {
+        console.error("UPDATE_IN_PROGRESS");
+        process.exitCode = 1;
+      }
       return;
     } catch {
       fs.rmSync(lock, { force: true });
@@ -599,12 +684,16 @@ async function main() {
   try {
     fd = fs.openSync(lock, "wx");
   } catch {
+    if (manual) {
+      console.error("UPDATE_IN_PROGRESS");
+      process.exitCode = 1;
+    }
     return;
   }
   fs.writeSync(fd, String(process.pid));
   fs.closeSync(fd);
   try {
-    if (!feed) {
+    if (!manual && !feed) {
       const proxy = systemProxy();
       if (proxy) {
         process.env.HTTPS_PROXY = proxy;
@@ -612,15 +701,28 @@ async function main() {
         http.setGlobalProxyFromEnv();
       }
     }
-    if (action === "check") await updater.check();
+    if (manual) console.log(JSON.stringify(await updater.installLocal(source)));
+    else if (action === "check") await updater.check();
     else if (action === "download") await updater.download();
     else if (action === "pack") await updater.installPack();
     else await updater.install();
   } catch (error) {
-    updater.fail(action, error);
+    if (manual) {
+      const code = error?.message;
+      console.error(/^[A-Z][A-Z0-9_]+$/.test(code) ? code : "MANUAL_UPDATE_FAILED");
+      if (code !== "UPDATE_IN_PROGRESS" && code !== "MANUAL_UPDATE_STILL_RUNNING") updater.fail(action, error);
+    } else updater.fail(action, error);
     process.exitCode = 1;
   } finally {
     fs.rmSync(lock, { force: true });
   }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    await main();
+  } catch (error) {
+    if (process.argv[2] !== "manual") throw error;
+    console.error(/^[A-Z][A-Z0-9_]+$/.test(error?.message) ? error.message : "MANUAL_UPDATE_FAILED");
+    process.exitCode = 1;
+  }
+}

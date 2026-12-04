@@ -4,12 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { Instance, runs, load } from "./harness.mjs";
-const { freePort } = await load("runtime.mjs");
+import { Instance, runs } from "./harness.mjs";
 const dir = path.join(runs, "management-" + Date.now());
 fs.mkdirSync(dir);
 const cases = [];
-let instance;
+let instance, relayPort;
 const check = async (name, action) => {
   try {
     await action();
@@ -26,7 +25,6 @@ try {
     accountHash: "1".repeat(64),
     clientVersion: "1.0.0",
     cliVersion: "1.0.0",
-    port: await freePort(),
   };
   instance = await Instance.create(path.join(dir, "instance"), undefined, {
     network: "loopback-only",
@@ -34,9 +32,11 @@ try {
     workbuddy: wb,
   });
   await check("normal-supervisor-hosts-packaged-workbuddy", async () => {
-    await instance.start();
+    const running = await instance.start();
+    assert.equal(running.workbuddy?.status, "ready");
+    relayPort = running.workbuddy.port;
     const s = await instance.secrets();
-    const r = await fetch(`http://127.0.0.1:${wb.port}/v1/models`, {
+    const r = await fetch(`http://127.0.0.1:${relayPort}/v1/models`, {
       headers: { authorization: "Bearer " + s.bridge },
     });
     assert.equal(r.status, 200);
@@ -46,7 +46,7 @@ try {
     "workbuddy-missing-source-fails-without-launching-client",
     async () => {
       const s = await instance.secrets();
-      const r = await fetch(`http://127.0.0.1:${wb.port}/v1/chat/completions`, {
+      const r = await fetch(`http://127.0.0.1:${relayPort}/v1/chat/completions`, {
         method: "POST",
         headers: {
           authorization: "Bearer " + s.bridge,
