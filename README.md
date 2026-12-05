@@ -9,7 +9,7 @@
 你手上的 API 密钥、编码套餐和本地模型，汇成电脑上的一个地址。<br/>
 所有软件都填它。账号出错自动换下一个，每个 token 往哪走都看得见。
 
-[![Version](https://img.shields.io/badge/version-1.1.0-0f766e)](https://github.com/SeaserL/Loadout/releases/latest)
+[![Version](https://img.shields.io/badge/version-1.1.2-0f766e)](https://github.com/SeaserL/Loadout/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)](#安装)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Runtime](https://img.shields.io/badge/runtime-OmniRoute%20v3.8.52-555)](backend/README.md)
@@ -183,7 +183,7 @@ http://127.0.0.1:8318/v1
 
 | | lite | 全量 |
 |---|---|---|
-| 下载 | `Loadout-1.1.0-lite-portable-windows-x64.zip`，约 120 MB | `Loadout-1.1.0-portable-windows-x64.zip`，约 335 MB |
+| 下载 | `Loadout-1.1.2-lite-portable-windows-x64.zip`，约 120 MB | `Loadout-1.1.2-portable-windows-x64.zip`，约 335 MB |
 | 包含 | 网关、控制台、全部账号和路由功能 | lite 的全部，加 AI 组件包：本地推理运行库、LLMLingua-2 多语言版、bge-small-zh、PP-OCRv4 |
 | 压缩“模型”档、本地记忆检索、本地识字 | 不可用 | 可用 |
 
