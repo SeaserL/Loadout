@@ -1205,6 +1205,20 @@ index bdb0cd263..b1da36d19 100644
  
    let score = 0;
    for (const haystack of haystacks) {
+diff --git a/src/lib/sseTextTransform.ts b/src/lib/sseTextTransform.ts
+index e08495005..4bfb3302a 100644
+--- a/src/lib/sseTextTransform.ts
++++ b/src/lib/sseTextTransform.ts
+@@ -48,6 +48,9 @@ export const METADATA_KEYS = new Set([
+   "item_id",
+   "obfuscation",
+   "encrypted_content",
++  // Some OpenAI-compatible providers repeat a request identifier on every SSE frame.
++  "request_id",
++  "requestId",
+   "response_id",
+   "previous_response_id",
+   "status",
 diff --git a/src/lib/usage/pendingRequestScope.ts b/src/lib/usage/pendingRequestScope.ts
 index 511048bf4..89fad6e13 100644
 --- a/src/lib/usage/pendingRequestScope.ts
